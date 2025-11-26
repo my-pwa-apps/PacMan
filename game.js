@@ -13,14 +13,15 @@ const DIRECTIONS = {
 };
 
 // Ghost configuration with classic AI personalities
+// Ghost house spans rows 9-10, door at row 8
 const GHOSTS = [
-    { color: 'red', name: 'Blinky', startPos: { x: 10, y: 8 }, speed: 1, personality: 'aggressive' },
-    { color: 'pink', name: 'Pinky', startPos: { x: 9, y: 10 }, speed: 0.95, personality: 'ambush' },
-    { color: 'cyan', name: 'Inky', startPos: { x: 10, y: 10 }, speed: 0.9, personality: 'patrol' },
-    { color: 'orange', name: 'Clyde', startPos: { x: 11, y: 10 }, speed: 0.85, personality: 'random' }
+    { color: 'red', name: 'Blinky', startPos: { x: 10, y: 7 }, speed: 1, personality: 'aggressive' },
+    { color: 'pink', name: 'Pinky', startPos: { x: 9, y: 9 }, speed: 1, personality: 'ambush' },
+    { color: 'cyan', name: 'Inky', startPos: { x: 10, y: 9 }, speed: 1, personality: 'patrol' },
+    { color: 'orange', name: 'Clyde', startPos: { x: 11, y: 9 }, speed: 1, personality: 'random' }
 ];
 
-const GHOST_RELEASE_TIMING = [0, 3000, 6000, 9000];
+const GHOST_RELEASE_TIMING = [0, 4000, 8000, 12000];
 
 // Character types
 const CHARACTERS = {
@@ -38,8 +39,8 @@ let pacman = {
     x: 10, y: 15,
     direction: { x: 0, y: 0 }, 
     nextDirection: { x: 0, y: 0 },
-    mouthAngle: 45,
-    mouthDirection: -1,
+    mouthAngle: 0,
+    mouthDirection: 1,
     moving: false
 };
 let ghosts = [];
@@ -51,53 +52,54 @@ let powerModeTimer = null;
 let gameStarted = false;
 let gamePaused = true;
 
-// Classic Pac-Man Levels (21x21 grid) - single-cell border walls, proper pill placement
+// Classic Pac-Man Levels (21x21 grid)
+// Legend: # = wall, . = dot, o = power dot, P = pacman start, G = ghost area (no dot), T = tunnel, - = ghost door
 const LEVELS = [
     // Level 1 - Classic layout
     [
         "#####################",
         "#o........#........o#",
         "#.###.###.#.###.###.#",
-        "#.###.###.#.###.###.#",
         "#...................#",
         "#.###.#.#####.#.###.#",
         "#.....#...#...#.....#",
         "#####.###.#.###.#####",
-        "    #.#.......#.#    ",
-        "#####.#.##G##.#.#####",
-        "T.......#GGG#.......T",
-        "#####.#.#####.#.#####",
-        "    #.#.......#.#    ",
-        "#####.#.#####.#.#####",
+        "#.....#.......#.....#",
+        "#.###.#.##-##.#.###.#",
+        "#.....#.#GGG#.#.....#",
+        "T.###...#GGG#...###.T",
+        "#.....#.#####.#.....#",
+        "#.###.#.......#.###.#",
+        "#.....#.......#.....#",
+        "#####.###.#.###.#####",
+        "#.....#...#...#.....#",
+        "#.###.###.P.###.###.#",
         "#...................#",
         "#.###.###.#.###.###.#",
-        "#o..#.....P.....#..o#",
-        "###.#.#.#####.#.#.###",
-        "#.....#...#...#.....#",
-        "#.#######.#.#######.#",
+        "#o........#........o#",
         "#####################"
     ],
     // Level 2
     [
         "#####################",
         "#o.................o#",
-        "#.##.##.###.##.##.#.#",
-        "#.#...#.....#...#...#",
-        "#.#.#.#.###.#.#.#.#.#",
-        "#...#.#.....#.#.#...#",
-        "###.#.#######.#.#.###",
-        "#...#.........#.#...#",
-        "#.###.##.G.##.###.#.#",
-        "#.....#.GGG.#.......#",
-        "T.###.#.GGG.#.###...T",
-        "#.....#.###.#.......#",
-        "#.###.#.....#.###.#.#",
-        "#...#.........#.#...#",
-        "###.#.#######.#.#.###",
-        "#...#.#.....#.#.#...#",
-        "#.#.#.#.###.#.#.#.#.#",
-        "#.#...#..P..#...#...#",
-        "#.##.##.###.##.##.#.#",
+        "#.###.###.#.###.###.#",
+        "#.....#...#...#.....#",
+        "#.###.#.#####.#.###.#",
+        "#...................#",
+        "#.###.#.#####.#.###.#",
+        "#.....#.......#.....#",
+        "#.###.#.##-##.#.###.#",
+        "#.....#.#GGG#.#.....#",
+        "T.###...#GGG#...###.T",
+        "#.....#.#####.#.....#",
+        "#.###.#.......#.###.#",
+        "#.....#.......#.....#",
+        "#.###.#.#####.#.###.#",
+        "#...................#",
+        "#.###.###.P.###.###.#",
+        "#.....#...#...#.....#",
+        "#.###.###.#.###.###.#",
         "#o.................o#",
         "#####################"
     ],
@@ -106,46 +108,46 @@ const LEVELS = [
         "#####################",
         "#o.................o#",
         "#.#####.#####.#####.#",
-        "#.#.....#...#.....#.#",
-        "#.#.###.#.#.#.###.#.#",
-        "#...#.....#.....#...#",
-        "#.###.#########.###.#",
-        "#.....#.......#.....#",
-        "#####.#.##G##.#.#####",
-        "#.....#.#GGG#.#.....#",
-        "T.###.#.GGG.#.###...T",
-        "#.....#.#####.#.....#",
-        "#####.#.......#.#####",
-        "#.....#########.....#",
-        "#.###...........###.#",
-        "#.#.#.#########.#.#.#",
-        "#.#.#.....P.....#.#.#",
-        "#.#.###.#####.###.#.#",
-        "#.#.....#...#.....#.#",
-        "#o.###.##.#.##.###.o#",
+        "#...................#",
+        "#.#####.#####.#####.#",
+        "#.......#...#.......#",
+        "#.#####.#.#.#.#####.#",
+        "#.......#...#.......#",
+        "#.#####.##-##.#####.#",
+        "#.......#GGG#.......#",
+        "T.#####.#GGG#.#####.T",
+        "#.......#####.......#",
+        "#.#####.......#####.#",
+        "#.......#...#.......#",
+        "#.#####.#.#.#.#####.#",
+        "#.......#...#.......#",
+        "#.#####.#.P.#.#####.#",
+        "#...................#",
+        "#.#####.#####.#####.#",
+        "#o.................o#",
         "#####################"
     ],
     // Level 4
     [
         "#####################",
         "#o.................o#",
-        "#.###.#.#.#.#.###.#.#",
-        "#...#.#.#.#.#.#.....#",
-        "#.#.#.#.#.#.#.#.#.#.#",
-        "#.#...#.....#...#.#.#",
-        "#.#.#######.#####.#.#",
-        "#.#.............#.#.#",
-        "#.#####.##G##.#.#.#.#",
-        "#.......#GGG#.#.....#",
-        "T.#####.GGG.#####...T",
+        "#.###.###.#.###.###.#",
+        "#...................#",
+        "#.###.###.#.###.###.#",
+        "#.....#...#...#.....#",
+        "#.###.#.#####.#.###.#",
+        "#...................#",
+        "#.#####.##-##.#####.#",
+        "#.......#GGG#.......#",
+        "T.#####.#GGG#.#####.T",
         "#.......#####.......#",
-        "#.#####.......#####.#",
-        "#.#...#########...#.#",
-        "#.#.#...........#.#.#",
-        "#.#.#.#########.#.#.#",
-        "#.#.#.....P.....#.#.#",
-        "#...#.#.#.#.#.#.#...#",
-        "#.###.#.#.#.#.#.###.#",
+        "#.#####...#...#####.#",
+        "#...................#",
+        "#.###.#.#####.#.###.#",
+        "#.....#...#...#.....#",
+        "#.###.###.P.###.###.#",
+        "#...................#",
+        "#.###.###.#.###.###.#",
         "#o.................o#",
         "#####################"
     ],
@@ -153,24 +155,24 @@ const LEVELS = [
     [
         "#####################",
         "#o.................o#",
-        "#.#.###########.#.#.#",
-        "#.#.#.........#.#.#.#",
-        "#.#.#.#######.#.#.#.#",
-        "#.#.#.#.....#.#.#.#.#",
-        "#.#...#.###.#...#.#.#",
-        "#.###.#.#.#.#.###.#.#",
-        "#.....#.#G#.#.....#.#",
-        "#.###.#GGG.#.###.#.#",
-        "T.#...#GGG.#...#....T",
-        "#.###.#####.###.#.#.#",
-        "#.....#...#.....#.#.#",
-        "#.###.#.#.#.###.#.#.#",
-        "#.#...#.#.#...#.#.#.#",
-        "#.#.###.#.###.#.#.#.#",
-        "#.#.......P.....#.#.#",
-        "#.#.#########.#.#.#.#",
-        "#.#.#.........#.#.#.#",
-        "#o.###########.#...o#",
+        "#.#.###.#####.###.#.#",
+        "#.#.....#...#.....#.#",
+        "#.#.###.#.#.#.###.#.#",
+        "#.#.....#.#.#.....#.#",
+        "#.#.###.#...#.###.#.#",
+        "#...................#",
+        "#.#####.##-##.#####.#",
+        "#.......#GGG#.......#",
+        "T.#####.#GGG#.#####.T",
+        "#...................#",
+        "#.#.###.#...#.###.#.#",
+        "#.#.....#.#.#.....#.#",
+        "#.#.###.#.#.#.###.#.#",
+        "#.#.....#...#.....#.#",
+        "#.#.###.#.P.#.###.#.#",
+        "#.#.....#...#.....#.#",
+        "#.#.###.#####.###.#.#",
+        "#o.................o#",
         "#####################"
     ],
     // Level 6
@@ -178,21 +180,21 @@ const LEVELS = [
         "#####################",
         "#o.................o#",
         "#.###.###.#.###.###.#",
-        "#.#.......#.......#.#",
-        "#.#.#####.#.#####.#.#",
-        "#...#.....#.....#...#",
-        "#.###.###.#.###.###.#",
-        "#.........#.........#",
-        "#.###.###G###.###.#.#",
-        "#.#...#.GGG.#...#...#",
-        "T.#.###GGG###.#.....T",
-        "#.#...#.###.#...#...#",
-        "#.###.#.....#.###.#.#",
-        "#.........#.........#",
-        "#.###.###.#.###.###.#",
-        "#...#.....#.....#...#",
-        "#.#.#####.P.#####.#.#",
-        "#.#.......#.......#.#",
+        "#.....#...#...#.....#",
+        "#.###.#.#####.#.###.#",
+        "#...................#",
+        "#.#####.#####.#####.#",
+        "#.......#...#.......#",
+        "#.#####.##-##.#####.#",
+        "#.......#GGG#.......#",
+        "T.#####.#GGG#.#####.T",
+        "#.......#####.......#",
+        "#.#####.#...#.#####.#",
+        "#.......#...#.......#",
+        "#.#####.#####.#####.#",
+        "#...................#",
+        "#.###.###.P.###.###.#",
+        "#.....#...#...#.....#",
         "#.###.###.#.###.###.#",
         "#o.................o#",
         "#####################"
@@ -201,23 +203,23 @@ const LEVELS = [
     [
         "#####################",
         "#o.................o#",
-        "#.#.#.#.#.#.#.#.#.#.#",
-        "#.#.#.#.#.#.#.#.#.#.#",
+        "#.#.#.###.#.###.#.#.#",
+        "#.#.#.....#.....#.#.#",
+        "#.#.#.###.#.###.#.#.#",
         "#...................#",
         "#.#####.#####.#####.#",
-        "#.#.....#...#.....#.#",
-        "#.#.###.#.#.#.###.#.#",
-        "#...#...#G#...#.....#",
-        "#.###.#.GGG.#.###.#.#",
-        "T.....#.GGG.#.......T",
-        "#.###.#.###.#.###.#.#",
-        "#...#...#.#...#.....#",
-        "#.#.###.#.#.#.###.#.#",
-        "#.#.....#...#.....#.#",
+        "#.......#...#.......#",
+        "#.#####.##-##.#####.#",
+        "#.......#GGG#.......#",
+        "T.#####.#GGG#.#####.T",
+        "#.......#####.......#",
+        "#.#####.#...#.#####.#",
+        "#.......#...#.......#",
         "#.#####.#####.#####.#",
-        "#.........P.........#",
-        "#.#.#.#.#.#.#.#.#.#.#",
-        "#.#.#.#.#.#.#.#.#.#.#",
+        "#...................#",
+        "#.#.#.###.P.###.#.#.#",
+        "#.#.#.....#.....#.#.#",
+        "#.#.#.###.#.###.#.#.#",
         "#o.................o#",
         "#####################"
     ],
@@ -225,23 +227,23 @@ const LEVELS = [
     [
         "#####################",
         "#o.................o#",
-        "#.###.#########.###.#",
-        "#.#...#.......#...#.#",
-        "#.#.###.#####.###.#.#",
-        "#.#.#...#...#...#.#.#",
-        "#...#.###.#.###.#...#",
-        "#.#.#.#...#...#.#.#.#",
-        "#.#.#.#.#G#.#.#.#.#.#",
-        "#.#...#.GGG.#...#.#.#",
-        "T.###.#.GGG.#.###...T",
-        "#.#...#.###.#...#.#.#",
-        "#.#.#.#...#...#.#.#.#",
-        "#...#.###.#.###.#...#",
-        "#.#.#...#...#...#.#.#",
-        "#.#.###.#####.###.#.#",
-        "#.#...#...P...#...#.#",
-        "#.###.#########.###.#",
+        "#.#######.#.#######.#",
         "#...................#",
+        "#.###.###.#.###.###.#",
+        "#.....#...#...#.....#",
+        "#.###.#.#####.#.###.#",
+        "#...................#",
+        "#.#####.##-##.#####.#",
+        "#.......#GGG#.......#",
+        "T.#####.#GGG#.#####.T",
+        "#...................#",
+        "#.###.#.#####.#.###.#",
+        "#.....#...#...#.....#",
+        "#.###.###.#.###.###.#",
+        "#...................#",
+        "#.#######.P.#######.#",
+        "#...................#",
+        "#.#######.#.#######.#",
         "#o.................o#",
         "#####################"
     ]
@@ -252,7 +254,7 @@ let currentLevel = 0;
 // Animation variables
 let animationFrameId;
 let lastFrameTime = 0;
-const TARGET_FPS = 12; // Classic Pac-Man speed
+const TARGET_FPS = 8; // Classic Pac-Man speed
 const FRAME_TIME = 1000 / TARGET_FPS;
 
 // Direction constants for performance
@@ -450,6 +452,16 @@ function togglePause() {
     if (!gamePaused && gameStarted) {
         lastFrameTime = performance.now();
         animationFrameId = requestAnimationFrame(updateGame);
+        // Resume appropriate siren based on mode
+        if (isPowerMode) {
+            startPowerSiren();
+        } else {
+            startSiren();
+        }
+    } else {
+        // Stop sirens when paused
+        stopSiren();
+        stopPowerSiren();
     }
 }
 
@@ -481,12 +493,12 @@ function createMaze() {
             } else if (ch === '.') {
                 dots.push({ x, y });
             }
-            // G, T, space are open areas without dots
+            // G = ghost area, T = tunnel, - = ghost door, space = empty (no walls, no dots)
         }
     }
 }
 
-function isWall(x, y) {
+function isWall(x, y, isGhost = false) {
     const roundX = Math.round(x);
     const roundY = Math.round(y);
     
@@ -498,11 +510,22 @@ function isWall(x, y) {
         return true;
     }
     
-    return walls.some(wall => wall.x === roundX && wall.y === roundY);
+    // Check the blueprint character
+    const blueprint = LEVELS[currentLevel];
+    const ch = blueprint[roundY]?.[roundX] || '#';
+    
+    // Ghost door - ghosts can pass through, pacman cannot
+    if (ch === '-') {
+        return !isGhost;
+    }
+    
+    return ch === '#';
 }
 
 function isGhostHome(x, y) {
-    return x >= 8 && x <= 12 && y >= 8 && y <= 11;
+    const blueprint = LEVELS[currentLevel];
+    const ch = blueprint[Math.round(y)]?.[Math.round(x)] || '#';
+    return ch === 'G' || ch === '-';
 }
 
 // ==================== GHOST MANAGEMENT ====================
@@ -513,9 +536,10 @@ function initGhosts() {
         x: ghost.startPos.x,
         y: ghost.startPos.y,
         direction: { x: 0, y: -1 },
-        isReleased: index === 0,
+        isReleased: index === 0, // Blinky starts outside
         isEaten: false,
-        releaseTimer: null
+        releaseTimer: null,
+        inHouse: index !== 0 // All except Blinky start in house
     }));
     
     scheduleGhostReleases();
@@ -537,10 +561,8 @@ function releaseGhost(index) {
     if (index >= 0 && index < ghosts.length) {
         const ghost = ghosts[index];
         ghost.isReleased = true;
-        ghost.isEaten = false;
-        ghost.x = 10;
-        ghost.y = 8;
-        ghost.direction = { x: 0, y: -1 };
+        ghost.inHouse = true; // Will move out through door
+        ghost.direction = { x: 0, y: -1 }; // Move up to exit
     }
 }
 
@@ -549,6 +571,8 @@ function resetGhost(ghost, index) {
     ghost.y = ghost.startPos.y;
     ghost.isEaten = false;
     ghost.isReleased = false;
+    ghost.inHouse = true;
+    ghost.direction = { x: 0, y: -1 };
     
     if (ghost.releaseTimer) clearTimeout(ghost.releaseTimer);
     ghost.releaseTimer = setTimeout(() => releaseGhost(index), 3000);
@@ -563,6 +587,14 @@ function startGame() {
     gamePaused = false;
     
     if (animationFrameId) cancelAnimationFrame(animationFrameId);
+    
+    // Play start sound and then begin
+    playStartSound();
+    
+    // Start siren after intro melody
+    setTimeout(() => {
+        if (!isPowerMode) startSiren();
+    }, 1500);
     
     lastFrameTime = performance.now();
     animationFrameId = requestAnimationFrame(updateGame);
@@ -643,12 +675,34 @@ function updateGhosts() {
         if (ghost.isEaten) {
             // Return to ghost house
             const targetX = 10;
-            const targetY = 10;
+            const targetY = 9;
             
-            moveTowardsTarget(ghost, targetX, targetY, 2);
+            moveTowardsTarget(ghost, targetX, targetY, 1.5);
             
             if (Math.abs(ghost.x - targetX) < 0.5 && Math.abs(ghost.y - targetY) < 0.5) {
                 resetGhost(ghost, index);
+            }
+        } else if (ghost.inHouse) {
+            // Move toward the door (x=10, y=8), then up through it
+            const doorX = 10;
+            const doorY = 8;
+            
+            // First align with door horizontally
+            if (Math.abs(ghost.x - doorX) > 0.1) {
+                ghost.direction = ghost.x < doorX ? DIRECTION_RIGHT : DIRECTION_LEFT;
+                ghost.x += ghost.direction.x;
+            } else {
+                // Aligned with door, move up
+                ghost.x = doorX; // Snap to door position
+                ghost.direction = DIRECTION_UP;
+                ghost.y -= 1;
+                
+                // Check if exited the house (above the door at y=7)
+                if (ghost.y <= 7) {
+                    ghost.y = 7;
+                    ghost.inHouse = false;
+                    ghost.direction = Math.random() < 0.5 ? DIRECTION_LEFT : DIRECTION_RIGHT;
+                }
             }
         } else {
             // Normal AI behavior
@@ -762,7 +816,8 @@ function moveGhost(ghost, speed) {
         else if (newX >= GRID_SIZE) newX = 0;
     }
     
-    if (!isWall(Math.round(newX), Math.round(newY))) {
+    // Use isGhost=true to allow passage through ghost door
+    if (!isWall(Math.round(newX), Math.round(newY), true)) {
         ghost.x = newX;
         ghost.y = newY;
     } else {
@@ -772,11 +827,18 @@ function moveGhost(ghost, speed) {
 
 function changeGhostDirection(ghost) {
     const available = ALL_DIRECTIONS.filter(dir => 
-        !isWall(Math.round(ghost.x) + dir.x, Math.round(ghost.y) + dir.y)
+        !isWall(Math.round(ghost.x) + dir.x, Math.round(ghost.y) + dir.y, true)
     );
     
-    if (available.length > 0) {
-        ghost.direction = available[Math.floor(Math.random() * available.length)];
+    // Prefer not to reverse direction
+    const nonReverse = available.filter(dir => 
+        !(dir.x === -ghost.direction.x && dir.y === -ghost.direction.y)
+    );
+    
+    const choices = nonReverse.length > 0 ? nonReverse : available;
+    
+    if (choices.length > 0) {
+        ghost.direction = choices[Math.floor(Math.random() * choices.length)];
     }
 }
 
@@ -850,16 +912,22 @@ function activatePowerMode() {
     isPowerMode = true;
     document.body.classList.add('power-mode');
     
+    // Stop normal siren and play power pellet sound
+    stopSiren();
+    playPowerSound();
+    
     if (powerModeTimer) clearTimeout(powerModeTimer);
     
     powerModeTimer = setTimeout(() => {
         isPowerMode = false;
         document.body.classList.remove('power-mode');
+        stopPowerSiren();
     }, 8000);
 }
 
 function handleDeath() {
     lives--;
+    stopSiren();
     playDeathSound();
     
     if (lives <= 0) {
@@ -872,6 +940,7 @@ function handleDeath() {
 function handleGameOver() {
     cancelAnimationFrame(animationFrameId);
     gameStarted = false;
+    stopSiren();
     
     if (score > highScore) {
         highScore = score;
@@ -890,6 +959,7 @@ function handleGameOver() {
 
 function handleWin() {
     cancelAnimationFrame(animationFrameId);
+    stopSiren();
     playWinSound();
     
     if (score > highScore) {
@@ -933,6 +1003,7 @@ function resetPositions() {
     gamePaused = true;
     setTimeout(() => {
         gamePaused = false;
+        startSiren();
         startGame();
     }, 1000);
 }
@@ -1025,13 +1096,23 @@ function renderPacman() {
     el.style.gridColumn = Math.round(pacman.x) + 1;
     el.style.gridRow = Math.round(pacman.y) + 1;
     el.style.transform = `rotate(${rotation}deg)`;
-    el.style.setProperty('--mouth-angle', `${pacman.mouthAngle}deg`);
+    
+    // Create the mouth wedge for chomping effect
+    const mouth = document.createElement('div');
+    mouth.className = 'pacman-mouth';
+    // Dynamic mouth angle for chomping
+    const mouthOpen = Math.abs(Math.sin(pacman.mouthAngle * Math.PI / 45)) * 35 + 5;
+    mouth.style.clipPath = `polygon(50% 50%, 100% ${50 - mouthOpen}%, 100% ${50 + mouthOpen}%)`;
+    el.appendChild(mouth);
+    
+    // Add eye
+    const eye = document.createElement('div');
+    eye.className = 'pacman-eye';
+    el.appendChild(eye);
     
     // Add bow for Ms. Pac-Man
     if (selectedCharacter === CHARACTERS.MS_PACMAN) {
-        const bow = document.createElement('div');
-        bow.className = 'ms-pacman-bow';
-        el.appendChild(bow);
+        el.classList.add('ms-pacman');
     }
     
     gameBoard.appendChild(el);
@@ -1110,7 +1191,11 @@ function updateHighScoreDisplay() {
     if (highScoreEl) highScoreEl.textContent = highScore;
 }
 
-// ==================== AUDIO ====================
+// ==================== AUDIO - Classic Pac-Man Sounds ====================
+
+let sirenOscillator = null;
+let sirenGain = null;
+let powerSirenOscillator = null;
 
 function initAudio() {
     try {
@@ -1121,84 +1206,281 @@ function initAudio() {
     }
 }
 
-function playSound(frequency, duration, type = 'sine', volumeStart = 0.1) {
+// Classic waka-waka eating sound
+function playEatingSound() {
     if (!isSoundInitialized || !audioContext) return;
     
     try {
-        const oscillator = audioContext.createOscillator();
-        const gainNode = audioContext.createGain();
+        const time = audioContext.currentTime;
+        const osc = audioContext.createOscillator();
+        const gain = audioContext.createGain();
         
-        oscillator.type = type;
-        oscillator.frequency.setValueAtTime(frequency, audioContext.currentTime);
+        // Alternating pitch like original waka-waka
+        const pitch = (Math.floor(time * 10) % 2 === 0) ? 400 : 300;
         
-        gainNode.gain.setValueAtTime(volumeStart, audioContext.currentTime);
-        gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + duration);
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(pitch, time);
+        osc.frequency.exponentialRampToValueAtTime(pitch * 0.5, time + 0.07);
         
-        oscillator.connect(gainNode);
-        gainNode.connect(audioContext.destination);
+        gain.gain.setValueAtTime(0.08, time);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + 0.07);
         
-        oscillator.start();
-        oscillator.stop(audioContext.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioContext.destination);
+        
+        osc.start(time);
+        osc.stop(time + 0.07);
     } catch (e) {}
 }
 
-function playEatingSound() {
-    playSound(600, 0.05);
-}
-
+// Power pellet sound - rising tone
 function playPowerSound() {
-    if (!isSoundInitialized) return;
+    if (!isSoundInitialized || !audioContext) return;
     
     try {
+        const time = audioContext.currentTime;
         const osc = audioContext.createOscillator();
         const gain = audioContext.createGain();
         
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(200, audioContext.currentTime);
-        osc.frequency.exponentialRampToValueAtTime(600, audioContext.currentTime + 0.3);
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(120, time);
+        osc.frequency.exponentialRampToValueAtTime(800, time + 0.2);
         
-        gain.gain.setValueAtTime(0.15, audioContext.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.4);
+        gain.gain.setValueAtTime(0.12, time);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + 0.3);
         
         osc.connect(gain);
         gain.connect(audioContext.destination);
         
-        osc.start();
-        osc.stop(audioContext.currentTime + 0.4);
+        osc.start(time);
+        osc.stop(time + 0.3);
+        
+        // Start the power mode siren
+        startPowerSiren();
     } catch (e) {}
 }
 
+// Siren sound that plays during normal gameplay
+function startSiren() {
+    if (!isSoundInitialized || !audioContext || sirenOscillator) return;
+    
+    try {
+        sirenOscillator = audioContext.createOscillator();
+        sirenGain = audioContext.createGain();
+        
+        sirenOscillator.type = 'sawtooth';
+        sirenOscillator.frequency.setValueAtTime(200, audioContext.currentTime);
+        
+        sirenGain.gain.setValueAtTime(0.03, audioContext.currentTime);
+        
+        sirenOscillator.connect(sirenGain);
+        sirenGain.connect(audioContext.destination);
+        
+        sirenOscillator.start();
+        
+        // Modulate siren frequency
+        modulateSiren();
+    } catch (e) {}
+}
+
+function modulateSiren() {
+    if (!sirenOscillator || !sirenGain) return;
+    
+    const time = audioContext.currentTime;
+    sirenOscillator.frequency.setValueAtTime(200, time);
+    sirenOscillator.frequency.linearRampToValueAtTime(280, time + 0.3);
+    sirenOscillator.frequency.linearRampToValueAtTime(200, time + 0.6);
+    
+    setTimeout(modulateSiren, 600);
+}
+
+function stopSiren() {
+    if (sirenOscillator) {
+        try {
+            sirenOscillator.stop();
+            sirenOscillator = null;
+            sirenGain = null;
+        } catch (e) {}
+    }
+}
+
+// Blue ghost siren during power mode
+function startPowerSiren() {
+    stopSiren();
+    if (!isSoundInitialized || !audioContext || powerSirenOscillator) return;
+    
+    try {
+        powerSirenOscillator = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        
+        powerSirenOscillator.type = 'square';
+        powerSirenOscillator.frequency.setValueAtTime(100, audioContext.currentTime);
+        
+        gain.gain.setValueAtTime(0.04, audioContext.currentTime);
+        
+        powerSirenOscillator.connect(gain);
+        gain.connect(audioContext.destination);
+        
+        powerSirenOscillator.start();
+        
+        // Warbling effect
+        modulatePowerSiren();
+    } catch (e) {}
+}
+
+function modulatePowerSiren() {
+    if (!powerSirenOscillator) return;
+    
+    const time = audioContext.currentTime;
+    powerSirenOscillator.frequency.setValueAtTime(100, time);
+    powerSirenOscillator.frequency.linearRampToValueAtTime(150, time + 0.15);
+    powerSirenOscillator.frequency.linearRampToValueAtTime(100, time + 0.3);
+    
+    if (isPowerMode) {
+        setTimeout(modulatePowerSiren, 300);
+    }
+}
+
+function stopPowerSiren() {
+    if (powerSirenOscillator) {
+        try {
+            powerSirenOscillator.stop();
+            powerSirenOscillator = null;
+        } catch (e) {}
+    }
+    // Resume normal siren
+    if (gameStarted && !gamePaused) {
+        startSiren();
+    }
+}
+
+// Ghost eaten sound - ascending sweep
 function playGhostEatenSound() {
-    playSound(800, 0.15, 'square', 0.1);
-}
-
-function playDeathSound() {
-    if (!isSoundInitialized) return;
+    if (!isSoundInitialized || !audioContext) return;
     
     try {
+        const time = audioContext.currentTime;
         const osc = audioContext.createOscillator();
         const gain = audioContext.createGain();
         
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(500, audioContext.currentTime);
-        osc.frequency.exponentialRampToValueAtTime(100, audioContext.currentTime + 0.8);
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(200, time);
+        osc.frequency.exponentialRampToValueAtTime(1200, time + 0.3);
         
-        gain.gain.setValueAtTime(0.15, audioContext.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 1);
+        gain.gain.setValueAtTime(0.1, time);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + 0.4);
         
         osc.connect(gain);
         gain.connect(audioContext.destination);
         
-        osc.start();
-        osc.stop(audioContext.currentTime + 1);
+        osc.start(time);
+        osc.stop(time + 0.4);
     } catch (e) {}
 }
 
-function playWinSound() {
-    if (!isSoundInitialized) return;
+// Death sound - descending notes
+function playDeathSound() {
+    if (!isSoundInitialized || !audioContext) return;
     
-    [400, 500, 600, 700, 800].forEach((freq, i) => {
-        setTimeout(() => playSound(freq, 0.15, 'square', 0.08), i * 100);
+    stopSiren();
+    stopPowerSiren();
+    
+    const notes = [500, 470, 440, 415, 390, 370, 350, 330, 300, 280, 260, 240, 220, 200, 180, 160];
+    
+    notes.forEach((freq, i) => {
+        setTimeout(() => {
+            try {
+                const time = audioContext.currentTime;
+                const osc = audioContext.createOscillator();
+                const gain = audioContext.createGain();
+                
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(freq, time);
+                
+                gain.gain.setValueAtTime(0.1, time);
+                gain.gain.exponentialRampToValueAtTime(0.001, time + 0.08);
+                
+                osc.connect(gain);
+                gain.connect(audioContext.destination);
+                
+                osc.start(time);
+                osc.stop(time + 0.08);
+            } catch (e) {}
+        }, i * 80);
+    });
+}
+
+// Game start jingle
+function playStartSound() {
+    if (!isSoundInitialized || !audioContext) return;
+    
+    // Classic Pac-Man intro melody (simplified)
+    const melody = [
+        { freq: 493, dur: 0.15 }, // B4
+        { freq: 587, dur: 0.15 }, // D5
+        { freq: 698, dur: 0.15 }, // F5
+        { freq: 587, dur: 0.15 }, // D5
+        { freq: 493, dur: 0.3 },  // B4
+        { freq: 440, dur: 0.15 }, // A4
+        { freq: 523, dur: 0.15 }, // C5
+        { freq: 659, dur: 0.15 }, // E5
+        { freq: 523, dur: 0.15 }, // C5
+        { freq: 440, dur: 0.3 },  // A4
+    ];
+    
+    let time = audioContext.currentTime;
+    
+    melody.forEach((note) => {
+        try {
+            const osc = audioContext.createOscillator();
+            const gain = audioContext.createGain();
+            
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(note.freq, time);
+            
+            gain.gain.setValueAtTime(0.08, time);
+            gain.gain.exponentialRampToValueAtTime(0.001, time + note.dur);
+            
+            osc.connect(gain);
+            gain.connect(audioContext.destination);
+            
+            osc.start(time);
+            osc.stop(time + note.dur);
+        } catch (e) {}
+        
+        time += note.dur;
+    });
+}
+
+// Win/level complete sound
+function playWinSound() {
+    if (!isSoundInitialized || !audioContext) return;
+    
+    stopSiren();
+    stopPowerSiren();
+    
+    const melody = [523, 587, 659, 698, 784, 880, 988, 1047]; // C major scale up
+    
+    melody.forEach((freq, i) => {
+        setTimeout(() => {
+            try {
+                const time = audioContext.currentTime;
+                const osc = audioContext.createOscillator();
+                const gain = audioContext.createGain();
+                
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(freq, time);
+                
+                gain.gain.setValueAtTime(0.08, time);
+                gain.gain.exponentialRampToValueAtTime(0.001, time + 0.15);
+                
+                osc.connect(gain);
+                gain.connect(audioContext.destination);
+                
+                osc.start(time);
+                osc.stop(time + 0.15);
+            } catch (e) {}
+        }, i * 100);
     });
 }
 
