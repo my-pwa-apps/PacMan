@@ -23,6 +23,33 @@ const GHOSTS = [
 
 const GHOST_RELEASE_TIMING = [0, 4000, 8000, 12000];
 
+// Classic Pac-Man bonus fruits (in order by level)
+const BONUS_FRUITS = [
+    { name: 'cherry', points: 100, symbol: '🍒' },
+    { name: 'strawberry', points: 300, symbol: '🍓' },
+    { name: 'orange', points: 500, symbol: '🍊' },
+    { name: 'apple', points: 700, symbol: '🍎' },
+    { name: 'melon', points: 1000, symbol: '🍈' },
+    { name: 'galaxian', points: 2000, symbol: '🛸' },
+    { name: 'bell', points: 3000, symbol: '🔔' },
+    { name: 'key', points: 5000, symbol: '🔑' }
+];
+
+// Difficulty settings per level (speed multiplier, power duration, ghost release speed)
+const DIFFICULTY_SETTINGS = [
+    { ghostSpeed: 1.0, powerDuration: 6000, releaseMultiplier: 1.0 },    // Level 1
+    { ghostSpeed: 1.05, powerDuration: 5000, releaseMultiplier: 0.9 },   // Level 2
+    { ghostSpeed: 1.1, powerDuration: 4000, releaseMultiplier: 0.8 },    // Level 3
+    { ghostSpeed: 1.15, powerDuration: 3000, releaseMultiplier: 0.7 },   // Level 4
+    { ghostSpeed: 1.2, powerDuration: 2000, releaseMultiplier: 0.6 },    // Level 5
+    { ghostSpeed: 1.25, powerDuration: 2000, releaseMultiplier: 0.5 },   // Level 6
+    { ghostSpeed: 1.3, powerDuration: 1000, releaseMultiplier: 0.4 },    // Level 7
+    { ghostSpeed: 1.35, powerDuration: 1000, releaseMultiplier: 0.3 }    // Level 8+
+];
+
+// Ghost eating score multiplier (200, 400, 800, 1600)
+const GHOST_SCORES = [200, 400, 800, 1600];
+
 // Character types
 const CHARACTERS = {
     PACMAN: 'pacman',
@@ -51,6 +78,11 @@ let isPowerMode = false;
 let powerModeTimer = null;
 let gameStarted = false;
 let gamePaused = true;
+let ghostsEatenThisPowerMode = 0; // Track ghost combo for scoring
+let bonusFruit = null; // Current bonus fruit on screen
+let bonusFruitTimer = null;
+let dotsEatenForFruit = 0; // Track dots eaten for fruit spawn
+let totalDotsInLevel = 0; // Store initial dot count
 
 // Classic Pac-Man Levels (21x21 grid)
 // Legend: # = wall, . = dot, o = power dot, P = pacman start, G = ghost area (no dot), T = tunnel, - = ghost door
@@ -473,6 +505,8 @@ function createMaze() {
     powerDots = [];
     dotElements.clear();
     staticElementsRendered = false;
+    bonusFruit = null;
+    dotsEatenForFruit = 0;
     
     const blueprint = LEVELS[currentLevel];
     
@@ -496,6 +530,9 @@ function createMaze() {
             // G = ghost area, T = tunnel, - = ghost door, space = empty (no walls, no dots)
         }
     }
+    
+    // Store total dots for fruit spawn timing
+    totalDotsInLevel = dots.length + powerDots.length;
 }
 
 function isWall(x, y, isGhost = false) {
@@ -519,6 +556,11 @@ function isWall(x, y, isGhost = false) {
         return !isGhost;
     }
     
+    // Ghost house interior - ghosts can be inside, pacman cannot enter
+    if (ch === 'G') {
+        return !isGhost;
+    }
+    
     return ch === '#';
 }
 
@@ -531,6 +573,8 @@ function isGhostHome(x, y) {
 // ==================== GHOST MANAGEMENT ====================
 
 function initGhosts() {
+    const difficulty = getDifficulty();
+    
     ghosts = GHOSTS.map((ghost, index) => ({
         ...ghost,
         x: ghost.startPos.x,
@@ -539,20 +583,29 @@ function initGhosts() {
         isReleased: index === 0, // Blinky starts outside
         isEaten: false,
         releaseTimer: null,
-        inHouse: index !== 0 // All except Blinky start in house
+        inHouse: index !== 0, // All except Blinky start in house
+        currentSpeed: ghost.speed * difficulty.ghostSpeed
     }));
     
     scheduleGhostReleases();
 }
 
+function getDifficulty() {
+    const levelIndex = Math.min(currentLevel, DIFFICULTY_SETTINGS.length - 1);
+    return DIFFICULTY_SETTINGS[levelIndex];
+}
+
 function scheduleGhostReleases() {
+    const difficulty = getDifficulty();
+    
     ghosts.forEach((ghost, index) => {
         if (ghost.releaseTimer) clearTimeout(ghost.releaseTimer);
         
         if (index > 0) {
+            const releaseTime = GHOST_RELEASE_TIMING[index] * difficulty.releaseMultiplier;
             ghost.releaseTimer = setTimeout(() => {
                 releaseGhost(index);
-            }, GHOST_RELEASE_TIMING[index]);
+            }, releaseTime);
         }
     });
 }
@@ -567,15 +620,18 @@ function releaseGhost(index) {
 }
 
 function resetGhost(ghost, index) {
+    const difficulty = getDifficulty();
+    
     ghost.x = ghost.startPos.x;
     ghost.y = ghost.startPos.y;
     ghost.isEaten = false;
     ghost.isReleased = false;
     ghost.inHouse = true;
     ghost.direction = { x: 0, y: -1 };
+    ghost.currentSpeed = ghost.speed * difficulty.ghostSpeed;
     
     if (ghost.releaseTimer) clearTimeout(ghost.releaseTimer);
-    ghost.releaseTimer = setTimeout(() => releaseGhost(index), 3000);
+    ghost.releaseTimer = setTimeout(() => releaseGhost(index), 3000 * difficulty.releaseMultiplier);
 }
 
 // ==================== GAME LOOP ====================
@@ -717,7 +773,7 @@ function updateGhosts() {
                 }
             }
             
-            moveGhost(ghost, ghost.speed);
+            moveGhost(ghost, ghost.currentSpeed || ghost.speed);
         }
     });
 }
@@ -857,8 +913,10 @@ function collectDots() {
         const dot = dots[dotIndex];
         dots.splice(dotIndex, 1);
         score += 10;
+        dotsEatenForFruit++;
         playEatingSound();
         removeDotElement(dot);
+        checkFruitSpawn();
     }
     
     // Power dots
@@ -870,10 +928,56 @@ function collectDots() {
         const dot = powerDots[powerIndex];
         powerDots.splice(powerIndex, 1);
         score += 50;
+        dotsEatenForFruit++;
         activatePowerMode();
         playPowerSound();
         removeDotElement(dot);
+        checkFruitSpawn();
     }
+    
+    // Bonus fruit
+    if (bonusFruit && Math.abs(bonusFruit.x - px) < 0.5 && Math.abs(bonusFruit.y - py) < 0.5) {
+        score += bonusFruit.points;
+        playFruitSound();
+        showPointsPopup(bonusFruit.x, bonusFruit.y, bonusFruit.points);
+        bonusFruit = null;
+        if (bonusFruitTimer) {
+            clearTimeout(bonusFruitTimer);
+            bonusFruitTimer = null;
+        }
+    }
+}
+
+function checkFruitSpawn() {
+    // Spawn fruit at 70 dots and 170 dots eaten (like original)
+    const fruitTriggers = [Math.floor(totalDotsInLevel * 0.35), Math.floor(totalDotsInLevel * 0.7)];
+    
+    if (fruitTriggers.includes(dotsEatenForFruit) && !bonusFruit) {
+        spawnBonusFruit();
+    }
+}
+
+function spawnBonusFruit() {
+    const fruitIndex = Math.min(currentLevel, BONUS_FRUITS.length - 1);
+    const fruitType = BONUS_FRUITS[fruitIndex];
+    
+    // Spawn below ghost house (classic position)
+    bonusFruit = {
+        x: 10,
+        y: 13,
+        ...fruitType
+    };
+    
+    // Fruit disappears after 9-10 seconds
+    if (bonusFruitTimer) clearTimeout(bonusFruitTimer);
+    bonusFruitTimer = setTimeout(() => {
+        bonusFruit = null;
+    }, 9000 + Math.random() * 1000);
+}
+
+function showPointsPopup(x, y, points) {
+    // Brief visual feedback for points (rendered in renderGame)
+    // The points will be shown in the score
 }
 
 function removeDotElement(dot) {
@@ -899,8 +1003,12 @@ function checkCollisions() {
         if (distSq < 0.64) {
             if (isPowerMode) {
                 ghost.isEaten = true;
-                score += 200;
+                // Progressive scoring: 200, 400, 800, 1600
+                const ghostScore = GHOST_SCORES[Math.min(ghostsEatenThisPowerMode, GHOST_SCORES.length - 1)];
+                score += ghostScore;
+                ghostsEatenThisPowerMode++;
                 playGhostEatenSound();
+                showPointsPopup(ghost.x, ghost.y, ghostScore);
             } else {
                 handleDeath();
             }
@@ -910,11 +1018,14 @@ function checkCollisions() {
 
 function activatePowerMode() {
     isPowerMode = true;
+    ghostsEatenThisPowerMode = 0; // Reset ghost combo counter
     document.body.classList.add('power-mode');
     
     // Stop normal siren and play power pellet sound
     stopSiren();
     playPowerSound();
+    
+    const difficulty = getDifficulty();
     
     if (powerModeTimer) clearTimeout(powerModeTimer);
     
@@ -922,7 +1033,7 @@ function activatePowerMode() {
         isPowerMode = false;
         document.body.classList.remove('power-mode');
         stopPowerSiren();
-    }, 8000);
+    }, difficulty.powerDuration);
 }
 
 function handleDeath() {
@@ -1040,9 +1151,10 @@ function renderGame() {
         renderStaticElements();
         staticElementsRendered = true;
     } else {
-        gameBoard.querySelectorAll('.pacman, .ghost').forEach(el => el.remove());
+        gameBoard.querySelectorAll('.pacman, .ghost, .bonus-fruit').forEach(el => el.remove());
     }
     
+    renderBonusFruit();
     renderPacman();
     renderGhosts();
 }
@@ -1080,6 +1192,21 @@ function renderStaticElements() {
     });
     
     gameBoard.appendChild(fragment);
+}
+
+function renderBonusFruit() {
+    if (!bonusFruit) return;
+    
+    const el = document.createElement('div');
+    el.className = `bonus-fruit ${bonusFruit.name}`;
+    el.style.gridColumn = bonusFruit.x + 1;
+    el.style.gridRow = bonusFruit.y + 1;
+    el.textContent = bonusFruit.symbol;
+    el.style.fontSize = '1.2em';
+    el.style.display = 'flex';
+    el.style.alignItems = 'center';
+    el.style.justifyContent = 'center';
+    gameBoard.appendChild(el);
 }
 
 function renderPacman() {
@@ -1375,6 +1502,34 @@ function playGhostEatenSound() {
         
         osc.start(time);
         osc.stop(time + 0.4);
+    } catch (e) {}
+}
+
+// Fruit eaten sound - happy ascending arpeggio
+function playFruitSound() {
+    if (!isSoundInitialized || !audioContext) return;
+    
+    try {
+        const notes = [523, 659, 784, 1047]; // C5, E5, G5, C6
+        notes.forEach((freq, i) => {
+            setTimeout(() => {
+                const time = audioContext.currentTime;
+                const osc = audioContext.createOscillator();
+                const gain = audioContext.createGain();
+                
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(freq, time);
+                
+                gain.gain.setValueAtTime(0.08, time);
+                gain.gain.exponentialRampToValueAtTime(0.001, time + 0.1);
+                
+                osc.connect(gain);
+                gain.connect(audioContext.destination);
+                
+                osc.start(time);
+                osc.stop(time + 0.1);
+            }, i * 50);
+        });
     } catch (e) {}
 }
 
