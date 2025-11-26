@@ -508,7 +508,16 @@ function createMaze() {
     bonusFruit = null;
     dotsEatenForFruit = 0;
     
+    // Ensure currentLevel is valid
+    if (currentLevel < 0 || currentLevel >= LEVELS.length) {
+        currentLevel = 0;
+    }
+    
     const blueprint = LEVELS[currentLevel];
+    if (!blueprint) {
+        console.error('Invalid level blueprint');
+        return;
+    }
     
     // Parse blueprint
     for (let y = 0; y < GRID_SIZE; y++) {
@@ -549,6 +558,7 @@ function isWall(x, y, isGhost = false) {
     
     // Check the blueprint character
     const blueprint = LEVELS[currentLevel];
+    if (!blueprint || !blueprint[roundY]) return true;
     const ch = blueprint[roundY]?.[roundX] || '#';
     
     // Ghost door - ghosts can pass through, pacman cannot
@@ -566,6 +576,7 @@ function isWall(x, y, isGhost = false) {
 
 function isGhostHome(x, y) {
     const blueprint = LEVELS[currentLevel];
+    if (!blueprint) return false;
     const ch = blueprint[Math.round(y)]?.[Math.round(x)] || '#';
     return ch === 'G' || ch === '-';
 }
@@ -1093,8 +1104,15 @@ function handleWin() {
 }
 
 function resetPositions() {
+    // Ensure currentLevel is valid
+    if (currentLevel < 0 || currentLevel >= LEVELS.length) {
+        currentLevel = 0;
+    }
+    
     // Find Pac-Man start position from blueprint
     const blueprint = LEVELS[currentLevel];
+    if (!blueprint) return;
+    
     for (let y = 0; y < GRID_SIZE; y++) {
         const row = blueprint[y] || '';
         for (let x = 0; x < GRID_SIZE; x++) {
