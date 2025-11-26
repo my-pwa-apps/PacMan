@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pac-Man</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='45' fill='yellow'/><path d='M50 50 L95 20 L95 80 Z' fill='black'/></svg>">
+</head>
+<body>
+    <div class="game-container">
+        <header class="game-header">
+            <h1 id="game-title">PAC-MAN</h1>
+            <div class="score-panel">
+                <div class="score-item">
+                    <span class="label">SCORE</span>
+                    <span id="score" class="value">0</span>
+                </div>
+                <div class="score-item">
+                    <span class="label">HIGH SCORE</span>
+                    <span id="high-score" class="value">0</span>
+                </div>
+                <div class="score-item">
+                    <span class="label">LIVES</span>
+                    <span id="lives" class="value">3</span>
+                </div>
+            </div>
+        </header>
+
+        <div class="controls-panel">
+            <div class="character-select">
+                <span class="label">CHARACTER:</span>
+                <button id="select-pacman" class="character-btn selected" onclick="selectCharacter('pacman')">
+                    <span class="pacman-icon"></span>
+                    PAC-MAN
+                </button>
+                <button id="select-ms-pacman" class="character-btn" onclick="selectCharacter('ms-pacman')">
+                    <span class="ms-pacman-icon"></span>
+                    MS. PAC-MAN
+                </button>
+            </div>
+            <div class="level-controls">
+                <button id="prev-level" class="level-btn" title="Previous Level (P)">◀</button>
+                <span id="level-display" class="level-display">Level 1</span>
+                <button id="next-level" class="level-btn" title="Next Level (N)">▶</button>
+            </div>
+        </div>
+
+        <div id="game-board"></div>
+
+        <div class="instructions">
+            <p><kbd>Arrow Keys</kbd> or <kbd>WASD</kbd> to move • <kbd>Space</kbd> to pause</p>
+            <p><kbd>N</kbd> / <kbd>P</kbd> for next/previous level</p>
+        </div>
+    </div>
+    <script src="game.js"></script>
+</body>
+</html>
