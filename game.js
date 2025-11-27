@@ -311,6 +311,7 @@ let isSoundInitialized = false;
 
 function initGame() {
     Renderer.init('game-board');
+    gameBoard = document.getElementById('game-board');
     
     // Set up character selection
     setupCharacterSelection();
