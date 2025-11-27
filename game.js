@@ -919,71 +919,69 @@ function moveTowardsTarget(ghost, targetX, targetY, dist) {
     ghost.y += ghost.direction.y * dist;
 }
 
-function chasePlayer(ghost) {
-    if (Math.random() < 0.3) {
-        const dx = pacman.x - ghost.x;
-        const dy = pacman.y - ghost.y;
+function setTargetDirection(ghost, targetX, targetY, frightenMode = false) {
+    const cellX = Math.round(ghost.x);
+    const cellY = Math.round(ghost.y);
+    
+    // Get all valid directions
+    const available = ALL_DIRECTIONS.filter(dir => 
+        !isWall(cellX + dir.x, cellY + dir.y, true)
+    );
+    
+    // Don't reverse unless necessary
+    const nonReverse = available.filter(dir => 
+        !(dir.x === -ghost.direction.x && dir.y === -ghost.direction.y)
+    );
+    
+    const candidates = nonReverse.length > 0 ? nonReverse : available;
+    
+    if (candidates.length === 0) return; // Should not happen if map is valid
+    
+    // Sort by distance to target
+    candidates.sort((a, b) => {
+        const distA = Math.pow((cellX + a.x) - targetX, 2) + Math.pow((cellY + a.y) - targetY, 2);
+        const distB = Math.pow((cellX + b.x) - targetX, 2) + Math.pow((cellY + b.y) - targetY, 2);
         
-        if (Math.abs(dx) > Math.abs(dy)) {
-            ghost.direction = dx > 0 ? DIRECTION_RIGHT : DIRECTION_LEFT;
-        } else {
-            ghost.direction = dy > 0 ? DIRECTION_DOWN : DIRECTION_UP;
-        }
-    }
+        // In frighten mode, we want to MAXIMIZE distance
+        return frightenMode ? distB - distA : distA - distB;
+    });
+    
+    ghost.direction = candidates[0];
+}
+
+function chasePlayer(ghost) {
+    setTargetDirection(ghost, pacman.x, pacman.y);
 }
 
 function ambushPlayer(ghost) {
-    if (Math.random() < 0.25) {
-        const targetX = pacman.x + pacman.direction.x * 4;
-        const targetY = pacman.y + pacman.direction.y * 4;
-        
-        const dx = targetX - ghost.x;
-        const dy = targetY - ghost.y;
-        
-        if (Math.abs(dx) > Math.abs(dy)) {
-            ghost.direction = dx > 0 ? DIRECTION_RIGHT : DIRECTION_LEFT;
-        } else {
-            ghost.direction = dy > 0 ? DIRECTION_DOWN : DIRECTION_UP;
-        }
-    }
+    const targetX = pacman.x + pacman.direction.x * 4;
+    const targetY = pacman.y + pacman.direction.y * 4;
+    setTargetDirection(ghost, targetX, targetY);
 }
 
 function patrolArea(ghost) {
-    if (Math.random() < 0.15) {
-        const corners = [
-            { x: 1, y: 1 }, { x: GRID_SIZE - 2, y: 1 },
-            { x: 1, y: GRID_SIZE - 2 }, { x: GRID_SIZE - 2, y: GRID_SIZE - 2 }
-        ];
-        
-        const target = corners[Math.floor(Math.random() * corners.length)];
-        const dx = target.x - ghost.x;
-        const dy = target.y - ghost.y;
-        
-        if (Math.abs(dx) > Math.abs(dy)) {
-            ghost.direction = dx > 0 ? DIRECTION_RIGHT : DIRECTION_LEFT;
-        } else {
-            ghost.direction = dy > 0 ? DIRECTION_DOWN : DIRECTION_UP;
-        }
-    }
+    // Patrol corners based on ghost index/color if possible, or random corners
+    const corners = [
+        { x: 1, y: 1 }, { x: GRID_SIZE - 2, y: 1 },
+        { x: 1, y: GRID_SIZE - 2 }, { x: GRID_SIZE - 2, y: GRID_SIZE - 2 }
+    ];
+    
+    // Use a consistent corner for each ghost based on name/color hash or just pick one
+    // For simplicity, let's cycle targets or pick random valid ones
+    // But to prevent jitter, we should pick a target and stick to it for a bit?
+    // The original code picked a random corner every time.
+    // Let's stick to the original intent but use pathfinding.
+    
+    const target = corners[Math.floor(Math.random() * corners.length)];
+    setTargetDirection(ghost, target.x, target.y);
 }
 
 function randomMovement(ghost) {
-    if (Math.random() < 0.2) {
-        changeGhostDirection(ghost);
-    }
+    changeGhostDirection(ghost);
 }
 
 function fleeFromPacman(ghost) {
-    if (Math.random() < 0.4) {
-        const dx = ghost.x - pacman.x;
-        const dy = ghost.y - pacman.y;
-        
-        if (Math.abs(dx) > Math.abs(dy)) {
-            ghost.direction = dx > 0 ? DIRECTION_RIGHT : DIRECTION_LEFT;
-        } else {
-            ghost.direction = dy > 0 ? DIRECTION_DOWN : DIRECTION_UP;
-        }
-    }
+    setTargetDirection(ghost, pacman.x, pacman.y, true);
 }
 
 function moveGhost(ghost, dist) {
