@@ -883,7 +883,8 @@ function updateGhosts(dt) {
             const offX = ghost.x - cellX;
             const offY = ghost.y - cellY;
             
-            if (Math.abs(offX) < 0.05 && Math.abs(offY) < 0.05) {
+            // Increased threshold to prevent skipping turns
+            if (Math.abs(offX) < 0.1 && Math.abs(offY) < 0.1) {
                 // We are at a center, decide next move
                 ghost.x = cellX;
                 ghost.y = cellY;
@@ -994,9 +995,10 @@ function moveGhost(ghost, dist) {
         else if (newX > GRID_SIZE) newX = -1;
     }
     
-    // Check wall ahead
-    const checkX = Math.round(newX + ghost.direction.x * 0.5);
-    const checkY = Math.round(newY + ghost.direction.y * 0.5);
+    // Check wall ahead with improved precision
+    // Use floor with offset to correctly check the cell we are entering
+    const checkX = Math.floor(newX + 0.5 + ghost.direction.x * 0.51);
+    const checkY = Math.floor(newY + 0.5 + ghost.direction.y * 0.51);
     
     if (!isWall(checkX, checkY, true)) {
         ghost.x = newX;
@@ -1005,6 +1007,9 @@ function moveGhost(ghost, dist) {
         // Hit wall, snap to center and change direction
         ghost.x = Math.round(ghost.x);
         ghost.y = Math.round(ghost.y);
+        
+        // If we hit a wall, our pathfinding might have failed or we are stuck.
+        // Pick a random valid direction to unstick.
         changeGhostDirection(ghost);
     }
 }
