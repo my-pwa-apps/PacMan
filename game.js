@@ -310,7 +310,7 @@ let isSoundInitialized = false;
 // ==================== INITIALIZATION ====================
 
 function initGame() {
-    gameBoard = document.getElementById('game-board');
+    Renderer.init('game-board');
     
     // Set up character selection
     setupCharacterSelection();
@@ -332,8 +332,39 @@ function initGame() {
     updateScoreDisplay();
     updateHighScoreDisplay();
     
-    // Initial render
-    renderGame();
+    // Show ready message
+    showMessage('READY!', 'Press any key to start');
+}
+
+function showMessage(title, subtitle, showButton = false) {
+    const overlay = document.getElementById('message-overlay');
+    const titleEl = document.getElementById('message-title');
+    const subEl = document.getElementById('message-subtitle');
+    const btn = document.getElementById('restart-btn');
+    
+    if (overlay && titleEl && subEl && btn) {
+        titleEl.textContent = title;
+        subEl.textContent = subtitle;
+        overlay.classList.remove('hidden');
+        
+        if (showButton) {
+            btn.classList.remove('hidden');
+            btn.onclick = () => {
+                overlay.classList.add('hidden');
+                resetGame();
+                createMaze();
+                initGhosts();
+                startGame();
+            };
+        } else {
+            btn.classList.add('hidden');
+        }
+    }
+}
+
+function hideMessage() {
+    const overlay = document.getElementById('message-overlay');
+    if (overlay) overlay.classList.add('hidden');
 }
 
 function setupCharacterSelection() {
@@ -367,10 +398,9 @@ function selectCharacter(character) {
     document.body.classList.remove('pacman-selected', 'ms-pacman-selected');
     document.body.classList.add(`${character}-selected`);
     
-    // Re-render if game is active
-    if (staticElementsRendered) {
-        renderGame();
-    }
+    // Re-create pacman element
+    Renderer.createPacman(selectedCharacter);
+    Renderer.updatePacman(pacman.x, pacman.y, pacman.direction, pacman.mouthAngle);
 }
 
 function setupLevelSelection() {
@@ -394,7 +424,7 @@ function changeLevel(delta) {
     resetGame();
     createMaze();
     initGhosts();
-    renderGame();
+    showMessage('LEVEL ' + (currentLevel + 1), 'Press any key to start');
 }
 
 function updateLevelDisplay() {
@@ -503,10 +533,10 @@ function createMaze() {
     walls = [];
     dots = [];
     powerDots = [];
-    dotElements.clear();
-    staticElementsRendered = false;
     bonusFruit = null;
     dotsEatenForFruit = 0;
+    
+    Renderer.clear();
     
     // Ensure currentLevel is valid
     if (currentLevel < 0 || currentLevel >= LEVELS.length) {
@@ -542,6 +572,11 @@ function createMaze() {
     
     // Store total dots for fruit spawn timing
     totalDotsInLevel = dots.length + powerDots.length;
+    
+    Renderer.drawStatic(walls, dots, powerDots);
+    Renderer.createPacman(selectedCharacter);
+    Renderer.createGhosts(ghosts);
+    Renderer.updatePacman(pacman.x, pacman.y, pacman.direction, pacman.mouthAngle);
 }
 
 function isWall(x, y, isGhost = false) {
@@ -598,6 +633,7 @@ function initGhosts() {
         currentSpeed: ghost.speed * difficulty.ghostSpeed
     }));
     
+    Renderer.createGhosts(ghosts);
     scheduleGhostReleases();
 }
 
@@ -660,91 +696,141 @@ function startGame() {
     
     // Start siren after intro melody
     setTimeout(() => {
-        if (!isPowerMode) startSiren();
-    }, 1500);
+        if (!isPowerMode && gameStarted && !gamePaused) startSiren();
+    }, 4000);
     
     lastFrameTime = performance.now();
     animationFrameId = requestAnimationFrame(updateGame);
 }
 
-function updateGame(timestamp = 0) {
-    if (gamePaused) return;
+function updateGame(timestamp) {
+    if (gamePaused) {
+        lastFrameTime = timestamp;
+        animationFrameId = requestAnimationFrame(updateGame);
+        return;
+    }
     
     const deltaTime = timestamp - lastFrameTime;
+    lastFrameTime = timestamp;
     
-    if (deltaTime >= FRAME_TIME) {
-        lastFrameTime = timestamp - (deltaTime % FRAME_TIME);
-        
-        updatePacman();
-        updateGhosts();
-        checkCollisions();
-        renderGame();
-        updateScoreDisplay();
-        
-        // Check win condition
-        if (dots.length === 0 && powerDots.length === 0) {
-            handleWin();
-            return;
-        }
+    const timeScale = deltaTime / 1000; // seconds
+    
+    updatePacman(timeScale);
+    updateGhosts(timeScale);
+    checkCollisions();
+    
+    // Render
+    Renderer.updatePacman(pacman.x, pacman.y, pacman.direction, pacman.mouthAngle);
+    Renderer.updateGhosts(ghosts, isPowerMode);
+    
+    updateScoreDisplay();
+    
+    // Check win condition
+    if (dots.length === 0 && powerDots.length === 0) {
+        handleWin();
+        return;
     }
     
     animationFrameId = requestAnimationFrame(updateGame);
 }
 
-function updatePacman() {
-    // Try next direction
-    const nextX = pacman.x + pacman.nextDirection.x;
-    const nextY = pacman.y + pacman.nextDirection.y;
+function updatePacman(dt) {
+    const speed = 5; // cells per second
+    const moveDist = speed * dt;
     
-    if (!isWall(nextX, nextY)) {
-        pacman.direction = { ...pacman.nextDirection };
+    // Try next direction if we are close to a cell center
+    const centerThreshold = 0.15;
+    
+    // Current position relative to grid
+    const cellX = Math.round(pacman.x);
+    const cellY = Math.round(pacman.y);
+    const offX = pacman.x - cellX;
+    const offY = pacman.y - cellY;
+    
+    // Check if we can turn
+    if (Math.abs(offX) < centerThreshold && Math.abs(offY) < centerThreshold) {
+        if (pacman.nextDirection.x !== 0 || pacman.nextDirection.y !== 0) {
+            const nextX = cellX + pacman.nextDirection.x;
+            const nextY = cellY + pacman.nextDirection.y;
+            
+            if (!isWall(nextX, nextY)) {
+                pacman.direction = { ...pacman.nextDirection };
+                // Snap to center to turn cleanly
+                pacman.x = cellX;
+                pacman.y = cellY;
+                pacman.nextDirection = { x: 0, y: 0 }; // Consumed
+            }
+        }
     }
     
     // Move in current direction
-    let newX = pacman.x + pacman.direction.x;
-    let newY = pacman.y + pacman.direction.y;
+    let newX = pacman.x + pacman.direction.x * moveDist;
+    let newY = pacman.y + pacman.direction.y * moveDist;
+    
+    // Wall collision detection
+    const wallCheckDist = 0.5; // Center to edge of cell
+    const checkX = Math.round(newX + pacman.direction.x * wallCheckDist);
+    const checkY = Math.round(newY + pacman.direction.y * wallCheckDist);
     
     // Handle tunnel wraparound
     if (Math.round(newY) === TUNNEL_Y) {
-        if (newX < 0) newX = GRID_SIZE - 1;
-        else if (newX >= GRID_SIZE) newX = 0;
+        if (newX < -1) newX = GRID_SIZE;
+        else if (newX > GRID_SIZE) newX = -1;
     }
     
-    if (!isWall(newX, newY)) {
+    if (!isWall(checkX, checkY)) {
         pacman.x = newX;
         pacman.y = newY;
         pacman.moving = true;
         collectDots();
     } else {
+        // Snap to center of current cell if we hit a wall
+        const currentCellX = Math.round(pacman.x);
+        const currentCellY = Math.round(pacman.y);
+        
+        if (pacman.direction.x > 0) pacman.x = Math.min(pacman.x, currentCellX);
+        else if (pacman.direction.x < 0) pacman.x = Math.max(pacman.x, currentCellX);
+        
+        if (pacman.direction.y > 0) pacman.y = Math.min(pacman.y, currentCellY);
+        else if (pacman.direction.y < 0) pacman.y = Math.max(pacman.y, currentCellY);
+        
         pacman.moving = false;
     }
     
     // Animate mouth
-    animatePacmanMouth();
+    animatePacmanMouth(dt);
 }
 
-function animatePacmanMouth() {
-    if (pacman.moving || pacman.direction.x !== 0 || pacman.direction.y !== 0) {
-        pacman.mouthAngle += pacman.mouthDirection * 8;
+function animatePacmanMouth(dt) {
+    if (pacman.moving) {
+        pacman.mouthAngle += pacman.mouthDirection * 300 * dt;
         
         if (pacman.mouthAngle >= 45) {
+            pacman.mouthAngle = 45;
             pacman.mouthDirection = -1;
-        } else if (pacman.mouthAngle <= 5) {
+        } else if (pacman.mouthAngle <= 0) {
+            pacman.mouthAngle = 0;
             pacman.mouthDirection = 1;
         }
     }
 }
 
-function updateGhosts() {
+function updateGhosts(dt) {
     ghosts.forEach((ghost, index) => {
         if (!ghost.isReleased) return;
+        
+        let speed = ghost.currentSpeed * 4; // Base speed multiplier
+        if (ghost.isEaten) speed *= 2; // Return home fast
+        else if (isPowerMode) speed *= 0.5; // Slow down when frightened
+        
+        const moveDist = speed * dt;
         
         if (ghost.isEaten) {
             // Return to ghost house
             const targetX = 10;
             const targetY = 9;
             
-            moveTowardsTarget(ghost, targetX, targetY, 1.5);
+            moveTowardsTarget(ghost, targetX, targetY, moveDist);
             
             if (Math.abs(ghost.x - targetX) < 0.5 && Math.abs(ghost.y - targetY) < 0.5) {
                 resetGhost(ghost, index);
@@ -757,12 +843,12 @@ function updateGhosts() {
             // First align with door horizontally
             if (Math.abs(ghost.x - doorX) > 0.1) {
                 ghost.direction = ghost.x < doorX ? DIRECTION_RIGHT : DIRECTION_LEFT;
-                ghost.x += ghost.direction.x;
+                ghost.x += ghost.direction.x * moveDist;
             } else {
                 // Aligned with door, move up
                 ghost.x = doorX; // Snap to door position
                 ghost.direction = DIRECTION_UP;
-                ghost.y -= 1;
+                ghost.y -= moveDist;
                 
                 // Check if exited the house (above the door at y=7)
                 if (ghost.y <= 7) {
@@ -773,23 +859,35 @@ function updateGhosts() {
             }
         } else {
             // Normal AI behavior
-            if (isPowerMode) {
-                fleeFromPacman(ghost);
-            } else {
-                switch (ghost.personality) {
-                    case 'aggressive': chasePlayer(ghost); break;
-                    case 'ambush': ambushPlayer(ghost); break;
-                    case 'patrol': patrolArea(ghost); break;
-                    case 'random': randomMovement(ghost); break;
+            // Only change direction at cell centers
+            const cellX = Math.round(ghost.x);
+            const cellY = Math.round(ghost.y);
+            const offX = ghost.x - cellX;
+            const offY = ghost.y - cellY;
+            
+            if (Math.abs(offX) < 0.05 && Math.abs(offY) < 0.05) {
+                // We are at a center, decide next move
+                ghost.x = cellX;
+                ghost.y = cellY;
+                
+                if (isPowerMode) {
+                    fleeFromPacman(ghost);
+                } else {
+                    switch (ghost.personality) {
+                        case 'aggressive': chasePlayer(ghost); break;
+                        case 'ambush': ambushPlayer(ghost); break;
+                        case 'patrol': patrolArea(ghost); break;
+                        case 'random': randomMovement(ghost); break;
+                    }
                 }
             }
             
-            moveGhost(ghost, ghost.currentSpeed || ghost.speed);
+            moveGhost(ghost, moveDist);
         }
     });
 }
 
-function moveTowardsTarget(ghost, targetX, targetY, speed) {
+function moveTowardsTarget(ghost, targetX, targetY, dist) {
     const dx = targetX - ghost.x;
     const dy = targetY - ghost.y;
     
@@ -799,11 +897,8 @@ function moveTowardsTarget(ghost, targetX, targetY, speed) {
         ghost.direction = dy > 0 ? DIRECTION_DOWN : DIRECTION_UP;
     }
     
-    const newX = ghost.x + ghost.direction.x * speed;
-    const newY = ghost.y + ghost.direction.y * speed;
-    
-    ghost.x = newX;
-    ghost.y = newY;
+    ghost.x += ghost.direction.x * dist;
+    ghost.y += ghost.direction.y * dist;
 }
 
 function chasePlayer(ghost) {
@@ -873,21 +968,27 @@ function fleeFromPacman(ghost) {
     }
 }
 
-function moveGhost(ghost, speed) {
-    let newX = ghost.x + ghost.direction.x * speed;
-    let newY = ghost.y + ghost.direction.y * speed;
+function moveGhost(ghost, dist) {
+    let newX = ghost.x + ghost.direction.x * dist;
+    let newY = ghost.y + ghost.direction.y * dist;
     
     // Handle tunnels
     if (Math.round(newY) === TUNNEL_Y) {
-        if (newX < 0) newX = GRID_SIZE - 1;
-        else if (newX >= GRID_SIZE) newX = 0;
+        if (newX < -1) newX = GRID_SIZE;
+        else if (newX > GRID_SIZE) newX = -1;
     }
     
-    // Use isGhost=true to allow passage through ghost door
-    if (!isWall(Math.round(newX), Math.round(newY), true)) {
+    // Check wall ahead
+    const checkX = Math.round(newX + ghost.direction.x * 0.5);
+    const checkY = Math.round(newY + ghost.direction.y * 0.5);
+    
+    if (!isWall(checkX, checkY, true)) {
         ghost.x = newX;
         ghost.y = newY;
     } else {
+        // Hit wall, snap to center and change direction
+        ghost.x = Math.round(ghost.x);
+        ghost.y = Math.round(ghost.y);
         changeGhostDirection(ghost);
     }
 }
@@ -926,7 +1027,7 @@ function collectDots() {
         score += 10;
         dotsEatenForFruit++;
         playEatingSound();
-        removeDotElement(dot);
+        Renderer.removeDot(dot.x, dot.y);
         checkFruitSpawn();
     }
     
@@ -942,7 +1043,7 @@ function collectDots() {
         dotsEatenForFruit++;
         activatePowerMode();
         playPowerSound();
-        removeDotElement(dot);
+        Renderer.removeDot(dot.x, dot.y);
         checkFruitSpawn();
     }
     
@@ -952,6 +1053,7 @@ function collectDots() {
         playFruitSound();
         showPointsPopup(bonusFruit.x, bonusFruit.y, bonusFruit.points);
         bonusFruit = null;
+        Renderer.renderBonusFruit(null);
         if (bonusFruitTimer) {
             clearTimeout(bonusFruitTimer);
             bonusFruitTimer = null;
@@ -979,16 +1081,28 @@ function spawnBonusFruit() {
         ...fruitType
     };
     
+    Renderer.renderBonusFruit(bonusFruit);
+    
     // Fruit disappears after 9-10 seconds
     if (bonusFruitTimer) clearTimeout(bonusFruitTimer);
     bonusFruitTimer = setTimeout(() => {
         bonusFruit = null;
+        Renderer.renderBonusFruit(null);
     }, 9000 + Math.random() * 1000);
 }
 
 function showPointsPopup(x, y, points) {
-    // Brief visual feedback for points (rendered in renderGame)
-    // The points will be shown in the score
+    const el = document.createElement('div');
+    el.className = 'points-popup';
+    el.textContent = points;
+    el.style.left = (x * 100 / 21) + '%';
+    el.style.top = (y * 100 / 21) + '%';
+    
+    const board = document.getElementById('game-board');
+    if (board) {
+        board.appendChild(el);
+        setTimeout(() => el.remove(), 1000);
+    }
 }
 
 function removeDotElement(dot) {
@@ -1052,6 +1166,8 @@ function handleDeath() {
     stopSiren();
     playDeathSound();
     
+    updateScoreDisplay();
+    
     if (lives <= 0) {
         handleGameOver();
     } else {
@@ -1071,11 +1187,7 @@ function handleGameOver() {
     }
     
     setTimeout(() => {
-        alert(`Game Over!\nScore: ${score}\nHigh Score: ${highScore}`);
-        resetGame();
-        createMaze();
-        initGhosts();
-        renderGame();
+        showMessage('GAME OVER', `Score: ${score}`, true);
     }, 1000);
 }
 
@@ -1094,12 +1206,14 @@ function handleWin() {
         currentLevel = (currentLevel + 1) % LEVELS.length;
         updateLevelDisplay();
         
-        alert(`Level Complete!\nScore: ${score}`);
+        showMessage('LEVEL COMPLETE!', `Score: ${score}`, false);
         
-        createMaze();
-        initGhosts();
-        staticElementsRendered = false;
-        startGame();
+        setTimeout(() => {
+            hideMessage();
+            createMaze();
+            initGhosts();
+            startGame();
+        }, 3000);
     }, 1000);
 }
 
@@ -1128,11 +1242,13 @@ function resetPositions() {
     pacman.nextDirection = { x: 0, y: 0 };
     
     initGhosts();
+    Renderer.updatePacman(pacman.x, pacman.y, pacman.direction, pacman.mouthAngle);
+    Renderer.updateGhosts(ghosts, isPowerMode);
     
     gamePaused = true;
     setTimeout(() => {
         gamePaused = false;
-        startSiren();
+        if (gameStarted) startSiren();
         startGame();
     }, 1000);
 }
@@ -1143,7 +1259,6 @@ function resetGame() {
     isPowerMode = false;
     gameStarted = false;
     gamePaused = true;
-    staticElementsRendered = false;
     
     pacman = {
         x: 10, y: 15,
@@ -1163,162 +1278,222 @@ function resetGame() {
 
 // ==================== RENDERING ====================
 
-function renderGame() {
-    if (!staticElementsRendered) {
-        gameBoard.innerHTML = '';
-        renderStaticElements();
-        staticElementsRendered = true;
-    } else {
-        gameBoard.querySelectorAll('.pacman, .ghost, .bonus-fruit').forEach(el => el.remove());
-    }
+const Renderer = {
+    gridSize: 21,
+    cellSize: 0,
+    gameBoard: null,
+    pacmanEl: null,
+    ghostEls: [],
+    dotEls: new Map(),
     
-    renderBonusFruit();
-    renderPacman();
-    renderGhosts();
-}
-
-function renderStaticElements() {
-    const fragment = document.createDocumentFragment();
+    init(boardId) {
+        this.gameBoard = document.getElementById(boardId);
+        this.updateCellSize();
+        window.addEventListener('resize', () => this.updateCellSize());
+    },
     
-    // Render walls
-    walls.forEach(wall => {
-        const el = document.createElement('div');
-        el.className = 'wall';
-        el.style.gridColumn = wall.x + 1;
-        el.style.gridRow = wall.y + 1;
-        fragment.appendChild(el);
-    });
+    updateCellSize() {
+        if (!this.gameBoard) return;
+        const rect = this.gameBoard.getBoundingClientRect();
+        this.cellSize = rect.width / this.gridSize;
+    },
     
-    // Render dots
-    dots.forEach(dot => {
-        const el = document.createElement('div');
-        el.className = 'dot';
-        el.style.gridColumn = dot.x + 1;
-        el.style.gridRow = dot.y + 1;
-        dotElements.set(`${dot.x},${dot.y}`, el);
-        fragment.appendChild(el);
-    });
+    clear() {
+        if (this.gameBoard) this.gameBoard.innerHTML = '';
+        this.dotEls.clear();
+        this.pacmanEl = null;
+        this.ghostEls = [];
+    },
     
-    // Render power dots
-    powerDots.forEach(dot => {
-        const el = document.createElement('div');
-        el.className = 'power-dot';
-        el.style.gridColumn = dot.x + 1;
-        el.style.gridRow = dot.y + 1;
-        dotElements.set(`${dot.x},${dot.y}`, el);
-        fragment.appendChild(el);
-    });
-    
-    gameBoard.appendChild(fragment);
-}
-
-function renderBonusFruit() {
-    if (!bonusFruit) return;
-    
-    const el = document.createElement('div');
-    el.className = `bonus-fruit ${bonusFruit.name}`;
-    el.style.gridColumn = bonusFruit.x + 1;
-    el.style.gridRow = bonusFruit.y + 1;
-    el.textContent = bonusFruit.symbol;
-    el.style.fontSize = '1.2em';
-    el.style.display = 'flex';
-    el.style.alignItems = 'center';
-    el.style.justifyContent = 'center';
-    gameBoard.appendChild(el);
-}
-
-function renderPacman() {
-    const el = document.createElement('div');
-    el.className = `pacman ${selectedCharacter}`;
-    
-    // Calculate rotation based on direction
-    let rotation = 0;
-    if (pacman.direction.x === 1) rotation = 0;
-    else if (pacman.direction.x === -1) rotation = 180;
-    else if (pacman.direction.y === -1) rotation = 270;
-    else if (pacman.direction.y === 1) rotation = 90;
-    
-    el.style.gridColumn = Math.round(pacman.x) + 1;
-    el.style.gridRow = Math.round(pacman.y) + 1;
-    el.style.transform = `rotate(${rotation}deg)`;
-    
-    // Create the mouth wedge for chomping effect
-    const mouth = document.createElement('div');
-    mouth.className = 'pacman-mouth';
-    // Dynamic mouth angle for chomping
-    const mouthOpen = Math.abs(Math.sin(pacman.mouthAngle * Math.PI / 45)) * 35 + 5;
-    mouth.style.clipPath = `polygon(50% 50%, 100% ${50 - mouthOpen}%, 100% ${50 + mouthOpen}%)`;
-    el.appendChild(mouth);
-    
-    // Add eye
-    const eye = document.createElement('div');
-    eye.className = 'pacman-eye';
-    el.appendChild(eye);
-    
-    // Add bow for Ms. Pac-Man
-    if (selectedCharacter === CHARACTERS.MS_PACMAN) {
-        el.classList.add('ms-pacman');
-    }
-    
-    gameBoard.appendChild(el);
-}
-
-function renderGhosts() {
-    ghosts.forEach(ghost => {
-        const el = document.createElement('div');
-        el.className = `ghost ${ghost.name.toLowerCase()}`;
+    drawStatic(walls, dots, powerDots) {
+        const fragment = document.createDocumentFragment();
         
-        if (isPowerMode && !ghost.isEaten) {
-            el.classList.add('frightened');
+        walls.forEach(wall => {
+            const el = document.createElement('div');
+            el.className = 'wall';
+            el.style.gridColumn = wall.x + 1;
+            el.style.gridRow = wall.y + 1;
+            fragment.appendChild(el);
+        });
+        
+        dots.forEach(dot => {
+            const el = document.createElement('div');
+            el.className = 'dot';
+            el.style.gridColumn = dot.x + 1;
+            el.style.gridRow = dot.y + 1;
+            this.dotEls.set(`${dot.x},${dot.y}`, el);
+            fragment.appendChild(el);
+        });
+        
+        powerDots.forEach(dot => {
+            const el = document.createElement('div');
+            el.className = 'power-dot';
+            el.style.gridColumn = dot.x + 1;
+            el.style.gridRow = dot.y + 1;
+            this.dotEls.set(`${dot.x},${dot.y}`, el);
+            fragment.appendChild(el);
+        });
+        
+        this.gameBoard.appendChild(fragment);
+    },
+    
+    removeDot(x, y) {
+        const key = `${x},${y}`;
+        const el = this.dotEls.get(key);
+        if (el) {
+            el.remove();
+            this.dotEls.delete(key);
         }
-        if (ghost.isEaten) {
-            el.classList.add('eaten');
-        }
+    },
+    
+    createPacman(character) {
+        if (this.pacmanEl) this.pacmanEl.remove();
         
-        el.style.gridColumn = Math.round(ghost.x) + 1;
-        el.style.gridRow = Math.round(ghost.y) + 1;
+        const el = document.createElement('div');
+        el.className = `pacman ${character}`;
         
-        // Ghost body
         const body = document.createElement('div');
-        body.className = 'ghost-body';
+        body.className = 'pacman-body';
+        
+        const mouth = document.createElement('div');
+        mouth.className = 'pacman-mouth';
+        body.appendChild(mouth);
+        
+        const eye = document.createElement('div');
+        eye.className = 'pacman-eye';
+        body.appendChild(eye);
+        
         el.appendChild(body);
+        this.gameBoard.appendChild(el);
+        this.pacmanEl = el;
+        return el;
+    },
+    
+    updatePacman(x, y, direction, mouthAngle) {
+        if (!this.pacmanEl) return;
         
-        // Ghost skirt with waves
-        const skirt = document.createElement('div');
-        skirt.className = 'ghost-skirt';
-        for (let i = 0; i < 4; i++) {
-            const wave = document.createElement('div');
-            wave.className = 'ghost-skirt-wave';
-            skirt.appendChild(wave);
-        }
-        el.appendChild(skirt);
+        // Use transform for smooth movement
+        const pctX = x * 100;
+        const pctY = y * 100;
+        this.pacmanEl.style.transform = `translate(${pctX}%, ${pctY}%)`;
         
-        // Eyes
-        const eyes = document.createElement('div');
-        eyes.className = 'ghost-eyes';
+        // Rotate body based on direction
+        let rotation = 0;
+        if (direction.x === 1) rotation = 0;
+        else if (direction.x === -1) rotation = 180;
+        else if (direction.y === -1) rotation = 270;
+        else if (direction.y === 1) rotation = 90;
         
-        for (let i = 0; i < 2; i++) {
-            const eye = document.createElement('div');
-            eye.className = 'eye';
+        const body = this.pacmanEl.querySelector('.pacman-body');
+        body.style.transform = `rotate(${rotation}deg)`;
+        
+        // Animate mouth
+        const mouth = this.pacmanEl.querySelector('.pacman-mouth');
+        const mouthOpen = Math.abs(Math.sin(mouthAngle * Math.PI / 45)) * 35 + 5;
+        mouth.style.clipPath = `polygon(50% 50%, 100% ${50 - mouthOpen}%, 100% ${50 + mouthOpen}%)`;
+    },
+    
+    createGhosts(ghostData) {
+        this.ghostEls.forEach(g => g.el.remove());
+        this.ghostEls = [];
+        
+        ghostData.forEach((ghost, i) => {
+            const el = document.createElement('div');
+            el.className = `ghost ${ghost.name.toLowerCase()}`;
             
-            const pupil = document.createElement('div');
-            pupil.className = 'pupil';
+            const inner = document.createElement('div');
+            inner.className = 'ghost-inner';
             
+            const body = document.createElement('div');
+            body.className = 'ghost-body';
+            inner.appendChild(body);
+            
+            const skirt = document.createElement('div');
+            skirt.className = 'ghost-skirt';
+            for (let j = 0; j < 3; j++) {
+                const wave = document.createElement('div');
+                wave.className = 'ghost-skirt-wave';
+                skirt.appendChild(wave);
+            }
+            inner.appendChild(skirt);
+            
+            const eyes = document.createElement('div');
+            eyes.className = 'ghost-eyes';
+            for (let j = 0; j < 2; j++) {
+                const eye = document.createElement('div');
+                eye.className = 'eye';
+                const pupil = document.createElement('div');
+                pupil.className = 'pupil';
+                eye.appendChild(pupil);
+                eyes.appendChild(eye);
+            }
+            inner.appendChild(eyes);
+            
+            el.appendChild(inner);
+            this.gameBoard.appendChild(el);
+            this.ghostEls.push({ el, inner });
+        });
+    },
+    
+    updateGhosts(ghosts, isPowerMode) {
+        ghosts.forEach((ghost, i) => {
+            const ghostEl = this.ghostEls[i];
+            if (!ghostEl) return;
+            
+            const { el, inner } = ghostEl;
+            
+            // Position
+            const pctX = ghost.x * 100;
+            const pctY = ghost.y * 100;
+            el.style.transform = `translate(${pctX}%, ${pctY}%)`;
+            
+            // State classes
+            el.classList.toggle('frightened', isPowerMode && !ghost.isEaten);
+            el.classList.toggle('eaten', ghost.isEaten);
+            
+            // Eyes direction
+            const pupils = el.querySelectorAll('.pupil');
             let pupilX = 0, pupilY = 0;
             if (ghost.direction.x > 0) pupilX = 2;
             else if (ghost.direction.x < 0) pupilX = -2;
             if (ghost.direction.y > 0) pupilY = 2;
             else if (ghost.direction.y < 0) pupilY = -2;
             
-            pupil.style.transform = `translate(${pupilX}px, ${pupilY}px)`;
-            
-            eye.appendChild(pupil);
-            eyes.appendChild(eye);
-        }
-        
-        el.appendChild(eyes);
-        gameBoard.appendChild(el);
-    });
+            pupils.forEach(p => {
+                p.style.transform = `translate(${pupilX}px, ${pupilY}px)`;
+            });
+        });
+    },
+
+    renderBonusFruit(fruit) {
+        const existing = this.gameBoard.querySelector('.bonus-fruit');
+        if (existing) existing.remove();
+
+        if (!fruit) return;
+
+        const el = document.createElement('div');
+        el.className = `bonus-fruit ${fruit.name}`;
+        el.style.gridColumn = fruit.x + 1;
+        el.style.gridRow = fruit.y + 1;
+        el.textContent = fruit.symbol;
+        this.gameBoard.appendChild(el);
+    }
+};
+
+function renderGame() {
+    // Delegated to Renderer in update loop
+}
+
+function renderStaticElements() {
+    // Delegated to Renderer
+}
+
+function renderPacman() {
+    // Delegated to Renderer
+}
+
+function renderGhosts() {
+    // Delegated to Renderer
 }
 
 // ==================== UI UPDATES ====================
