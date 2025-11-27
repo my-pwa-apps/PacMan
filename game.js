@@ -454,16 +454,26 @@ function loadPreferences() {
 
 function setupControls() {
     document.addEventListener('keydown', (e) => {
+        // Handle "Press any key to start"
+        if (!gameStarted) {
+            // Prevent default for common keys to avoid scrolling
+            if (['ArrowUp', 'ArrowDown', 'Space', ' '].includes(e.key)) {
+                e.preventDefault();
+            }
+            
+            if (!isSoundInitialized) initAudio();
+            startGame();
+            return;
+        }
+
         // Movement controls
         if (DIRECTIONS[e.key]) {
             pacman.nextDirection = DIRECTIONS[e.key];
             e.preventDefault();
             
-            // Start game if paused
+            // Resume if paused
             if (gamePaused) {
-                gamePaused = false;
-                if (!isSoundInitialized) initAudio();
-                startGame();
+                togglePause();
             }
         }
         
@@ -486,10 +496,14 @@ function setupTouchControls() {
         touchStartX = e.touches[0].clientX;
         touchStartY = e.touches[0].clientY;
         
-        if (gamePaused) {
-            gamePaused = false;
+        if (!gameStarted) {
             if (!isSoundInitialized) initAudio();
             startGame();
+            return;
+        }
+
+        if (gamePaused) {
+            togglePause();
         }
     }, { passive: true });
     
@@ -685,6 +699,7 @@ function resetGhost(ghost, index) {
 // ==================== GAME LOOP ====================
 
 function startGame() {
+    hideMessage();
     if (!isSoundInitialized) initAudio();
     
     gameStarted = true;
