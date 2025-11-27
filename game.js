@@ -1,3 +1,5 @@
+// Last updated: 2025-11-27
+
 // Game constants
 const GRID_SIZE = 21;
 
