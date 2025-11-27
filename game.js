@@ -889,8 +889,12 @@ function updateGhosts(dt) {
             
             // Increased threshold to prevent skipping turns
             if (Math.abs(offX) < 0.1 && Math.abs(offY) < 0.1) {
+                // Check if we are blocked ahead
+                const blockedAhead = isWall(cellX + ghost.direction.x, cellY + ghost.direction.y, true);
+
                 // Only make a decision if we haven't already for this cell
-                if (ghost.lastDecisionX !== cellX || ghost.lastDecisionY !== cellY) {
+                // OR if we are blocked ahead (hit a wall) - we need a new plan immediately
+                if (ghost.lastDecisionX !== cellX || ghost.lastDecisionY !== cellY || blockedAhead) {
                     // We are at a center, decide next move
                     ghost.x = cellX;
                     ghost.y = cellY;
@@ -1189,6 +1193,16 @@ function activatePowerMode() {
     isPowerMode = true;
     ghostsEatenThisPowerMode = 0; // Reset ghost combo counter
     document.body.classList.add('power-mode');
+    
+    // Reverse all ghosts immediately (classic behavior)
+    ghosts.forEach(ghost => {
+        if (ghost.isReleased && !ghost.isEaten && !ghost.inHouse) {
+            ghost.direction = { x: -ghost.direction.x, y: -ghost.direction.y };
+            // Reset decision memory so they can decide again at the next intersection
+            ghost.lastDecisionX = -1;
+            ghost.lastDecisionY = -1;
+        }
+    });
     
     // Stop normal siren and play power pellet sound
     stopSiren();
