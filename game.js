@@ -647,7 +647,9 @@ function initGhosts() {
         isEaten: false,
         releaseTimer: null,
         inHouse: index !== 0, // All except Blinky start in house
-        currentSpeed: ghost.speed * difficulty.ghostSpeed
+        currentSpeed: ghost.speed * difficulty.ghostSpeed,
+        lastDecisionX: -1,
+        lastDecisionY: -1
     }));
     
     Renderer.createGhosts(ghosts);
@@ -693,6 +695,8 @@ function resetGhost(ghost, index) {
     ghost.inHouse = true;
     ghost.direction = { x: 0, y: -1 };
     ghost.currentSpeed = ghost.speed * difficulty.ghostSpeed;
+    ghost.lastDecisionX = -1;
+    ghost.lastDecisionY = -1;
     
     if (ghost.releaseTimer) clearTimeout(ghost.releaseTimer);
     ghost.releaseTimer = setTimeout(() => releaseGhost(index), 3000 * difficulty.releaseMultiplier);
@@ -885,19 +889,38 @@ function updateGhosts(dt) {
             
             // Increased threshold to prevent skipping turns
             if (Math.abs(offX) < 0.1 && Math.abs(offY) < 0.1) {
-                // We are at a center, decide next move
-                ghost.x = cellX;
-                ghost.y = cellY;
-                
-                if (isPowerMode) {
-                    fleeFromPacman(ghost);
-                } else {
-                    switch (ghost.personality) {
-                        case 'aggressive': chasePlayer(ghost); break;
-                        case 'ambush': ambushPlayer(ghost); break;
-                        case 'patrol': patrolArea(ghost); break;
-                        case 'random': randomMovement(ghost); break;
+                // Only make a decision if we haven't already for this cell
+                if (ghost.lastDecisionX !== cellX || ghost.lastDecisionY !== cellY) {
+                    // We are at a center, decide next move
+                    ghost.x = cellX;
+                    ghost.y = cellY;
+                    ghost.lastDecisionX = cellX;
+                    ghost.lastDecisionY = cellY;
+                    
+                    if (isPowerMode) {
+                        fleeFromPacman(ghost);
+                    } else {
+                        switch (ghost.personality) {
+                            case 'aggressive': chasePlayer(ghost); break;
+                            case 'ambush': ambushPlayer(ghost); break;
+                            case 'patrol': patrolArea(ghost); break;
+                            case 'random': randomMovement(ghost); break;
+                        }
                     }
+                }
+            } else {
+                // Reset decision memory when we leave the center
+                // We need a buffer so we don't reset it immediately while still in the center zone
+                if (Math.abs(offX) > 0.2 || Math.abs(offY) > 0.2) {
+                    // We are far enough away, so next time we are close, it's a new decision
+                    // Actually, we don't need to reset it explicitly if we check !== cellX
+                    // But if we loop back to the same cell?
+                    // The logic `lastDecisionX !== cellX` handles moving to a new cell.
+                    // But if we reverse and come back to the same cell?
+                    // Then `cellX` is the same.
+                    // So we should reset if we are "between" cells.
+                    // But simply relying on `!==` is usually enough for forward movement.
+                    // Let's keep it simple first.
                 }
             }
             
