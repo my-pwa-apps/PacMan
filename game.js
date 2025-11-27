@@ -649,7 +649,10 @@ function initGhosts() {
         inHouse: index !== 0, // All except Blinky start in house
         currentSpeed: ghost.speed * difficulty.ghostSpeed,
         lastDecisionX: -1,
-        lastDecisionY: -1
+        lastDecisionY: -1,
+        lastX: 0,
+        lastY: 0,
+        stuckFrames: 0
     }));
     
     Renderer.createGhosts(ghosts);
@@ -697,6 +700,9 @@ function resetGhost(ghost, index) {
     ghost.currentSpeed = ghost.speed * difficulty.ghostSpeed;
     ghost.lastDecisionX = -1;
     ghost.lastDecisionY = -1;
+    ghost.lastX = ghost.x;
+    ghost.lastY = ghost.y;
+    ghost.stuckFrames = 0;
     
     if (ghost.releaseTimer) clearTimeout(ghost.releaseTimer);
     ghost.releaseTimer = setTimeout(() => releaseGhost(index), 3000 * difficulty.releaseMultiplier);
@@ -929,6 +935,24 @@ function updateGhosts(dt) {
             }
             
             moveGhost(ghost, moveDist);
+            
+            // Anti-stuck mechanism
+            if (Math.abs(ghost.x - ghost.lastX) < 0.01 && Math.abs(ghost.y - ghost.lastY) < 0.01) {
+                ghost.stuckFrames++;
+                if (ghost.stuckFrames > 10) {
+                    // We are stuck! Force a random direction change
+                    changeGhostDirection(ghost);
+                    ghost.stuckFrames = 0;
+                    // Reset decision memory to force re-evaluation
+                    ghost.lastDecisionX = -1;
+                    ghost.lastDecisionY = -1;
+                }
+            } else {
+                ghost.stuckFrames = 0;
+            }
+            
+            ghost.lastX = ghost.x;
+            ghost.lastY = ghost.y;
         }
     });
 }
