@@ -3,60 +3,59 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pac-Man</title>
+    <title>PAC-MAN</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='45' fill='yellow'/><path d='M50 50 L95 20 L95 80 Z' fill='black'/></svg>">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='45' fill='%23FFFF00'/><path d='M50 50 L95 20 L95 80 Z' fill='black'/></svg>">
 </head>
 <body>
     <div class="game-container">
-        <header class="game-header">
-            <h1 id="game-title">PAC-MAN</h1>
-            <div class="score-panel">
-                <div class="score-item">
-                    <span class="label">SCORE</span>
-                    <span id="score" class="value">0</span>
-                </div>
-                <div class="score-item">
-                    <span class="label">HIGH SCORE</span>
-                    <span id="high-score" class="value">0</span>
-                </div>
-                <div class="score-item">
-                    <span class="label">LIVES</span>
-                    <span id="lives" class="value">3</span>
-                </div>
+        <!-- Arcade-style score board -->
+        <div class="score-board">
+            <div class="score-col">
+                <span class="score-label blink">1UP</span>
+                <span id="score" class="score-value">00</span>
             </div>
-        </header>
-
-        <div class="controls-panel">
-            <div class="character-select">
-                <span class="label">CHARACTER:</span>
-                <button id="select-pacman" class="character-btn selected">
-                    <span class="pacman-icon"></span>
-                    PAC-MAN
-                </button>
-                <button id="select-ms-pacman" class="character-btn">
-                    <span class="ms-pacman-icon"></span>
-                    MS. PAC-MAN
-                </button>
+            <div class="score-col">
+                <span class="score-label">HIGH SCORE</span>
+                <span id="high-score" class="score-value">00</span>
             </div>
-            <div class="level-controls">
-                <button id="prev-level" class="level-btn" title="Previous Level (P)">◀</button>
-                <span id="level-display" class="level-display">Level 1</span>
-                <button id="next-level" class="level-btn" title="Next Level (N)">▶</button>
+            <div class="score-col">
+                <span class="score-label">ROUND</span>
+                <span id="round-display" class="score-value">1</span>
             </div>
         </div>
 
-        <div id="game-board"></div>
-
-        <div id="message-overlay" class="message-overlay hidden">
-            <h2 id="message-title">READY!</h2>
-            <p id="message-subtitle"></p>
-            <button id="restart-btn" class="hidden">PLAY AGAIN</button>
+        <!-- Game board with overlay -->
+        <div id="game-board">
+            <div id="message-overlay" class="message-overlay hidden">
+                <div id="message-title" class="message-title">READY!</div>
+                <div id="message-subtitle" class="message-subtitle"></div>
+                <button id="restart-btn" class="restart-btn hidden">PLAY AGAIN</button>
+            </div>
         </div>
 
-        <div class="instructions">
-            <p><kbd>Arrow Keys</kbd> or <kbd>WASD</kbd> to move • <kbd>Space</kbd> to pause</p>
-            <p>Eat dots, power pellets, and bonus fruits! Avoid ghosts!</p>
+        <!-- Status bar: lives + level fruit indicator -->
+        <div class="status-bar">
+            <div id="lives-display" class="lives-display"></div>
+            <div id="fruit-display" class="fruit-display"></div>
+        </div>
+
+        <!-- Character select -->
+        <div class="char-select">
+            <button id="select-pacman" class="char-btn selected" title="PAC-MAN">
+                <span class="pm-ico"></span> PAC-MAN
+            </button>
+            <button id="select-ms-pacman" class="char-btn" title="MS. PAC-MAN">
+                <span class="ms-ico"></span> MS. PAC-MAN
+            </button>
+        </div>
+
+        <!-- Footer -->
+        <div class="footer">
+            <span class="hint">ARROWS / WASD &middot; SPACE = PAUSE</span>
         </div>
     </div>
     <script src="game.js"></script>
